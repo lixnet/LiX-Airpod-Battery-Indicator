@@ -18,6 +18,12 @@ A round badge in the notification area with the battery percentage:
 
 Hover the badge for details, e.g. `AirPods Max: 80 % charging (seen 12:16)`. Right-click → **Quit** to close it.
 
+## Reconnect to PC
+
+AirPods switch to whichever device asks last, so after using them with an iPhone they stay there. Right-click the badge → **Reconnect to PC** brings them back to Windows, the same way the **Connect** button in Windows sound or Bluetooth settings does. A notification tells you whether it worked within about 15 seconds.
+
+It sends the one-shot reconnect request of the Windows Bluetooth audio driver (`KSPROPSETID_BtAudio`, `KSPROPERTY_ONESHOT_RECONNECT` in `ksmedia.h`) to every AirPods Max audio endpoint paired with the PC. No admin rights needed. The headset must already be paired with the PC.
+
 The level is shown in **10 % steps**. That is all the headset broadcasts in clear; the exact value is encrypted by Apple.
 
 ## How it works
@@ -44,6 +50,11 @@ build.cmd
 ```
 
 This produces `LiXAirpodBatteryIndicator.exe` next to the source.
+
+| File | Content |
+|---|---|
+| `LiXAirpodBatteryIndicator.cs` | tray badge, Bluetooth LE listening and decoding |
+| `BtReconnect.cs` | "Reconnect to PC" through the Windows audio and Bluetooth driver APIs |
 
 ## Start with Windows
 

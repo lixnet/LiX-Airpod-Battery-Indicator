@@ -21,6 +21,7 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
     System.Windows.Forms.Timer timer;
     IntPtr currentIcon = IntPtr.Zero;
     string shownKey = null;
+    ToolStripMenuItem reconnectItem;
 
     // last accepted reading
     int battery = -1;                 // 0..100, -1 = unknown
@@ -35,6 +36,9 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
 
         tray = new NotifyIcon();
         var menu = new ContextMenuStrip();
+        reconnectItem = new ToolStripMenuItem("Reconnect to PC", null, delegate { StartReconnect(); });
+        menu.Items.Add(reconnectItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, delegate { ExitThread(); });
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
@@ -63,6 +67,47 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
         } catch (Exception ex) {
             Log("Bluetooth listening not available yet: " + ex.Message);
         }
+    }
+
+    // "Reconnect to PC": takes the headset back, e.g. after it switched to an iPhone.
+    // Runs on its own thread because the driver call can block for a few seconds.
+    void StartReconnect() {
+        reconnectItem.Enabled = false;
+        var t = new System.Threading.Thread(delegate() {
+            string title = "AirPods Max", text;
+            try {
+                var eps = BtReconnect.Find("AirPods Max");
+                if (eps.Count == 0) {
+                    text = "No paired AirPods Max found in Windows Bluetooth settings.";
+                } else if (eps.Exists(e => e.State == BtReconnect.StateActive)) {
+                    text = "Already connected to this PC.";
+                } else {
+                    var errors = new System.Collections.Generic.List<string>();
+                    int ok = BtReconnect.Send(eps, true, errors);
+                    foreach (var x in errors) Log("Reconnect: " + x);
+                    bool connected = false;
+                    for (int i = 0; i < 15 && !connected; i++) {    // success = an endpoint becomes active
+                        System.Threading.Thread.Sleep(1000);
+                        connected = BtReconnect.Find("AirPods Max").Exists(e => e.State == BtReconnect.StateActive);
+                    }
+                    text = connected ? "Reconnected to this PC."
+                         : ok == 0 ? "Windows refused the reconnect request. See the log file."
+                         : "Could not reconnect. Is the headset on and nearby?";
+                }
+            } catch (Exception ex) {
+                Log("Reconnect failed: " + ex);
+                text = "Reconnect failed. See the log file.";
+            }
+            try {
+                ui.BeginInvoke((MethodInvoker)delegate {
+                    reconnectItem.Enabled = true;
+                    tray.ShowBalloonTip(4000, title, text, ToolTipIcon.None);
+                });
+            } catch { }
+        });
+        t.IsBackground = true;
+        t.SetApartmentState(System.Threading.ApartmentState.MTA);
+        t.Start();
     }
 
     static void Log(string msg) {

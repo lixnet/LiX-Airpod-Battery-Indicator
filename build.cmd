@@ -10,4 +10,4 @@ cd /d "%~dp0"
   /r:"%FW%\System.Runtime.WindowsRuntime.dll" /r:"%FAC%\System.Runtime.dll" ^
   /r:"%FAC%\System.Runtime.InteropServices.WindowsRuntime.dll" /r:"%FAC%\System.Threading.Tasks.dll" ^
   /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
-  LiXAirpodBatteryIndicator.cs
+  LiXAirpodBatteryIndicator.cs BtReconnect.cs
