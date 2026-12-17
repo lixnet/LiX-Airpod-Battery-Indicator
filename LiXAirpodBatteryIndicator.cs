@@ -22,6 +22,7 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
     IntPtr currentIcon = IntPtr.Zero;
     string shownKey = null;
     ToolStripMenuItem reconnectItem;
+    volatile bool reconnecting = false;
 
     // last accepted reading
     int battery = -1;                 // 0..100, -1 = unknown
@@ -40,6 +41,22 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
         menu.Items.Add(reconnectItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, delegate { ExitThread(); });
+        // Grey out "Reconnect to PC" while the headset is already connected to this PC.
+        // The audio calls must never run on this (STA) UI thread: objects created here
+        // can no longer be used from the reconnect thread (E_NOINTERFACE). So the check
+        // runs on a short-lived MTA thread, like the reconnect itself.
+        menu.Opening += delegate {
+            bool connected = false;
+            var check = new System.Threading.Thread(delegate() {
+                try { connected = BtReconnect.Find("AirPods Max").Exists(e => e.State == BtReconnect.StateActive); }
+                catch (Exception ex) { Log("Connection check: " + ex.Message); }
+            });
+            check.IsBackground = true;
+            check.SetApartmentState(System.Threading.ApartmentState.MTA);
+            check.Start();
+            check.Join(2000);
+            reconnectItem.Enabled = !reconnecting && !connected;
+        };
         tray.ContextMenuStrip = menu;
         tray.Visible = true;
         Refresh();
@@ -73,6 +90,7 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
     // Runs on its own thread because the driver call can block for a few seconds.
     void StartReconnect() {
         reconnectItem.Enabled = false;
+        reconnecting = true;
         var t = new System.Threading.Thread(delegate() {
             string title = "AirPods Max", text;
             try {
@@ -100,7 +118,7 @@ class LiXAirpodBatteryIndicator : ApplicationContext {
             }
             try {
                 ui.BeginInvoke((MethodInvoker)delegate {
-                    reconnectItem.Enabled = true;
+                    reconnecting = false;
                     tray.ShowBalloonTip(4000, title, text, ToolTipIcon.None);
                 });
             } catch { }
